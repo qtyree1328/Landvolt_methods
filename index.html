@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Landvolt Data Workflow</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #f5f5f0;
+            min-height: 100vh;
+            color: #2d3748;
+            overflow: hidden;
+        }
+
+        .header {
+            padding: 20px 40px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            border-bottom: 1px solid #e0e0e0;
+            position: relative;
+            z-index: 100;
+        }
+
+        .brand { display: flex; align-items: center; gap: 20px; }
+
+        .logo {
+            font-size: 14px;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+
+        .logo span { color: #3d9be9; }
+
+        .title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #2d3748;
+        }
+
+        .title span { color: #3d9be9; }
+
+        .controls { display: flex; gap: 10px; }
+
+        .btn {
+            background: #fff;
+            border: 1px solid #ddd;
+            color: #555;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 13px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            background: #3d9be9;
+            color: #fff;
+            border-color: #3d9be9;
+        }
+
+        .canvas-container {
+            width: 100%;
+            height: calc(100vh - 70px);
+            overflow: hidden;
+            position: relative;
+            cursor: grab;
+        }
+
+        .canvas-container:active { cursor: grabbing; }
+
+        .canvas {
+            position: absolute;
+            width: 2200px;
+            height: 950px;
+            transform-origin: 0 0;
+        }
+
+        .lines-svg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1;
+        }
+
+        .flow-line {
+            fill: none;
+            stroke: #2d3748;
+            stroke-width: 1.5;
+        }
+
+        .flow-line.dashed {
+            stroke-dasharray: 6, 4;
+            stroke: #ef4444;
+        }
+
+        .flow-arrow { fill: #2d3748; }
+
+        .node {
+            position: absolute;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            z-index: 10;
+        }
+
+        .node:hover { transform: scale(1.05); }
+
+        .node-circle {
+            width: 100px;
+            height: 100px;
+            background: #2d3748;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 12px;
+            line-height: 1.3;
+        }
+
+        .node-circle:hover { box-shadow: 0 8px 30px rgba(45,55,72,0.3); }
+
+        .node-rect {
+            background: #fff;
+            border: 2px solid #2d3748;
+            padding: 10px 14px;
+            text-align: center;
+            font-size: 10px;
+            font-weight: 500;
+            min-width: 110px;
+            line-height: 1.4;
+            position: relative;
+        }
+
+        .node-rect:hover { box-shadow: 0 6px 20px rgba(0,0,0,0.1); }
+
+        .node-rect .icon {
+            font-size: 14px;
+            display: block;
+            margin-bottom: 3px;
+        }
+
+        /* Status badge */
+        .status-badge {
+            position: absolute;
+            top: -8px;
+            right: -8px;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            font-size: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            border: 2px solid #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .status-badge.active {
+            background: #22c55e;
+            color: #fff;
+        }
+
+        .status-badge.inactive {
+            background: #ef4444;
+            color: #fff;
+        }
+
+        .node-rect.national { border-color: #3d9be9; border-left-width: 4px; }
+        .node-rect.state { border-color: #a855f7; border-left-width: 4px; }
+        .node-rect.local { border-color: #f97316; border-left-width: 4px; }
+        .node-rect.manual { border-color: #ef4444; border-left-width: 4px; border-style: dashed; border-left-style: solid; }
+        .node-rect.process { border-color: #22c55e; border-left-width: 4px; }
+        .node-rect.output { border-color: #eab308; border-left-width: 4px; background: #2d3748; color: #fff; }
+        .node-rect.input { border-color: #3b82f6; border-left-width: 4px; background: #eef4ff; }
+
+        .section-label {
+            position: absolute;
+            font-size: 10px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #888;
+            z-index: 5;
+        }
+
+        .section-label.national { color: #3d9be9; }
+        .section-label.state { color: #a855f7; }
+        .section-label.local { color: #f97316; }
+        .section-label.manual { color: #ef4444; }
+        .section-label.process { color: #22c55e; }
+        .section-label.output { color: #b7950b; }
+
+        /* Detail Panel */
+        .detail-panel {
+            position: fixed;
+            top: 0;
+            right: -500px;
+            width: 500px;
+            height: 100vh;
+            background: #fff;
+            box-shadow: -5px 0 30px rgba(0,0,0,0.15);
+            z-index: 1000;
+            transition: right 0.3s ease;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .detail-panel.open { right: 0; }
+
+        .detail-header {
+            padding: 24px 30px;
+            background: #3d9be9;
+            color: #fff;
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .detail-header.national { background: #3d9be9; }
+        .detail-header.state { background: #a855f7; }
+        .detail-header.local { background: #f97316; }
+        .detail-header.manual { background: #ef4444; }
+        .detail-header.process { background: #22c55e; }
+        .detail-header.output { background: #b7950b; }
+        .detail-header.input { background: #3b82f6; }
+
+        .detail-header h2 {
+            font-size: 20px;
+            margin-bottom: 6px;
+            padding-right: 40px;
+        }
+
+        .detail-header p {
+            font-size: 13px;
+            opacity: 0.9;
+        }
+
+        .detail-close {
+            position: absolute;
+            top: 50%;
+            right: 20px;
+            transform: translateY(-50%);
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .detail-close:hover { background: rgba(255,255,255,0.3); }
+
+        .detail-status {
+            padding: 16px 30px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        .detail-status-indicator {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .detail-status-indicator.active {
+            background: #dcfce7;
+            color: #16a34a;
+        }
+
+        .detail-status-indicator.inactive {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .detail-body {
+            padding: 30px;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .detail-section { margin-bottom: 25px; }
+
+        .detail-section h3 {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .detail-section p {
+            font-size: 14px;
+            line-height: 1.6;
+            color: #444;
+        }
+
+        .detail-section ul {
+            list-style: none;
+            padding: 0;
+        }
+
+        .detail-section li {
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 13px;
+        }
+
+        .detail-section li:last-child { border-bottom: none; }
+
+        .detail-link {
+            display: inline-block;
+            margin-top: 10px;
+            color: #3d9be9;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        .detail-link:hover { text-decoration: underline; }
+
+        .detail-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-right: 8px;
+            margin-bottom: 8px;
+        }
+
+        .badge-national { background: #dbeafe; color: #1e40af; }
+        .badge-state { background: #f3e8ff; color: #7c3aed; }
+        .badge-local { background: #ffedd5; color: #c2410c; }
+        .badge-manual { background: #fee2e2; color: #dc2626; }
+        .badge-auto { background: #dcfce7; color: #16a34a; }
+
+        .legend {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #fff;
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            font-size: 11px;
+            z-index: 50;
+        }
+
+        .legend-title {
+            font-weight: 600;
+            margin-bottom: 10px;
+            color: #555;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .legend-color {
+            width: 14px;
+            height: 4px;
+            border-radius: 2px;
+        }
+
+        .legend-color.national { background: #3d9be9; }
+        .legend-color.state { background: #a855f7; }
+        .legend-color.local { background: #f97316; }
+        .legend-color.manual { background: #ef4444; }
+        .legend-color.process { background: #22c55e; }
+        .legend-color.output { background: #eab308; }
+
+        .legend-status {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+        }
+
+        .legend-status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 5px;
+        }
+
+        .legend-status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+
+        .legend-status-dot.active { background: #22c55e; }
+        .legend-status-dot.inactive { background: #ef4444; }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="brand">
+            <div class="logo">⚡ LAND<span>VOLT</span></div>
+            <h1 class="title">DATA WORKFLOW <span>OVERVIEW</span></h1>
+        </div>
+        <div class="controls">
+            <button class="btn" onclick="zoomOut()">− Zoom</button>
+            <button class="btn" onclick="zoomIn()">+ Zoom</button>
+            <button class="btn" onclick="resetView()">Reset View</button>
+        </div>
+    </header>
+
+    <div class="canvas-container" id="canvasContainer">
+        <div class="canvas" id="canvas">
+            <svg class="lines-svg" id="linesSvg">
+                <defs>
+                    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon points="0 0, 10 3.5, 0 7" class="flow-arrow"/>
+                    </marker>
+                    <marker id="arrowhead-red" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+                        <polygon points="0 0, 10 3.5, 0 7" fill="#ef4444"/>
+                    </marker>
+                </defs>
+            </svg>
+
+            <!-- Section Labels -->
+            <div class="section-label" style="left: 55px; top: 20px;">📍 INPUT</div>
+            <div class="section-label national" style="left: 340px; top: 20px;">🌐 NATIONAL DATASETS</div>
+            <div class="section-label state" style="left: 340px; top: 260px;">🏛 STATE DATASETS</div>
+            <div class="section-label local" style="left: 340px; top: 440px;">📍 LOCAL DATASETS</div>
+            <div class="section-label manual" style="left: 340px; top: 620px;">🔴 MANUAL RESEARCH</div>
+            <div class="section-label process" style="left: 1480px; top: 260px;">⚙️ PROCESSING</div>
+            <div class="section-label output" style="left: 1820px; top: 260px;">📊 OUTPUT</div>
+
+            <!-- ==================== -->
+            <!-- NODE ELEMENTS BELOW  -->
+            <!-- Each node has data-id matching the nodeData keys -->
+            <!-- ==================== -->
+
+            <!-- INPUT NODES -->
+            <div class="node" style="left: 50px; top: 200px;" data-id="parcel-input">
+                <div class="node-circle">Parcel<br>Input</div>
+            </div>
+
+            <div class="node" style="left: 50px; top: 370px;" data-id="geocode">
+                <div class="node-rect input">
+                    <span class="icon">🌐</span>
+                    Geocode<br>Lat/Lon
+                </div>
+            </div>
+
+            <div class="node" style="left: 50px; top: 500px;" data-id="boundary">
+                <div class="node-rect input">
+                    <span class="icon">📐</span>
+                    Get Parcel<br>Boundary
+                </div>
+            </div>
+
+            <!-- NATIONAL NODES (Row 1) -->
+            <div class="node" style="left: 340px; top: 50px;" data-id="esri">
+                <div class="node-rect national">
+                    <span class="icon">⚡</span>
+                    ESRI/HIFLD<br>Transmission, Substations, Gas
+                </div>
+            </div>
+
+            <div class="node" style="left: 500px; top: 50px;" data-id="fema">
+                <div class="node-rect national">
+                    <span class="icon">🌊</span>
+                    FEMA NFHL<br>Flood Zones
+                </div>
+            </div>
+
+            <div class="node" style="left: 660px; top: 50px;" data-id="usfws">
+                <div class="node-rect national">
+                    <span class="icon">🌿</span>
+                    USFWS NWI<br>Wetlands, Habitat
+                </div>
+            </div>
+
+            <div class="node" style="left: 820px; top: 50px;" data-id="epa">
+                <div class="node-rect national">
+                    <span class="icon">☢️</span>
+                    EPA Envirofacts<br>Contamination
+                </div>
+            </div>
+
+            <div class="node" style="left: 980px; top: 50px;" data-id="nrel">
+                <div class="node-rect national">
+                    <span class="icon">☀️</span>
+                    NREL NSRDB<br>Solar Irradiance
+                </div>
+            </div>
+
+            <div class="node" style="left: 1140px; top: 50px;" data-id="usgs">
+                <div class="node-rect national">
+                    <span class="icon">🏔️</span>
+                    USGS 3DEP<br>Elevation, Slope
+                </div>
+            </div>
+
+            <!-- NATIONAL NODES (Row 2) -->
+            <div class="node" style="left: 340px; top: 160px;" data-id="bls">
+                <div class="node-rect national">
+                    <span class="icon">👷</span>
+                    BLS/Census<br>Labor Market
+                </div>
+            </div>
+
+            <div class="node" style="left: 500px; top: 160px;" data-id="iso">
+                <div class="node-rect national">
+                    <span class="icon">💰</span>
+                    ISO/RTO<br>LMP Pricing
+                </div>
+            </div>
+
+            <!-- STATE NODES -->
+            <div class="node" style="left: 340px; top: 290px;" data-id="water-board">
+                <div class="node-rect state">
+                    <span class="icon">💧</span>
+                    Water Board<br>Water Rights
+                </div>
+            </div>
+
+            <div class="node" style="left: 500px; top: 290px;" data-id="dot">
+                <div class="node-rect state">
+                    <span class="icon">🛣️</span>
+                    DOT<br>Road Conditions
+                </div>
+            </div>
+
+            <div class="node" style="left: 660px; top: 290px;" data-id="revenue">
+                <div class="node-rect state">
+                    <span class="icon">💵</span>
+                    Revenue Dept<br>Tax Exemptions
+                </div>
+            </div>
+
+            <div class="node" style="left: 820px; top: 290px;" data-id="puc">
+                <div class="node-rect state">
+                    <span class="icon">⚡</span>
+                    PUC/Utility<br>Energy Rates
+                </div>
+            </div>
+
+            <!-- LOCAL NODES -->
+            <div class="node" style="left: 340px; top: 470px;" data-id="county-gis">
+                <div class="node-rect local">
+                    <span class="icon">🏗️</span>
+                    County GIS<br>Zoning, Parcels
+                </div>
+            </div>
+
+            <div class="node" style="left: 500px; top: 470px;" data-id="assessor">
+                <div class="node-rect local">
+                    <span class="icon">💵</span>
+                    Assessor<br>Values, Taxes
+                </div>
+            </div>
+
+            <div class="node" style="left: 660px; top: 470px;" data-id="municipal">
+                <div class="node-rect local">
+                    <span class="icon">🏭</span>
+                    Municipal<br>Water Service
+                </div>
+            </div>
+
+            <!-- MANUAL NODES (Row 1) -->
+            <div class="node" style="left: 340px; top: 650px;" data-id="econ-dev">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Econ Dev<br>Disposition
+                </div>
+            </div>
+
+            <div class="node" style="left: 480px; top: 650px;" data-id="utility-icr">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Utility<br>Grid Capacity
+                </div>
+            </div>
+
+            <div class="node" style="left: 620px; top: 650px;" data-id="planning">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Planning<br>Overlays
+                </div>
+            </div>
+
+            <div class="node" style="left: 760px; top: 650px;" data-id="tax-abate">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Assessor<br>Abatements
+                </div>
+            </div>
+
+            <!-- MANUAL NODES (Row 2) -->
+            <div class="node" style="left: 340px; top: 760px;" data-id="deq">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    DEQ<br>Env Approvals
+                </div>
+            </div>
+
+            <div class="node" style="left: 480px; top: 760px;" data-id="wastewater">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Wastewater<br>Reclaimed H2O
+                </div>
+            </div>
+
+            <div class="node" style="left: 620px; top: 760px;" data-id="contractors">
+                <div class="node-rect manual">
+                    <span class="icon">📞</span>
+                    Associations<br>Contractors
+                </div>
+            </div>
+
+            <!-- PROCESSING NODES -->
+            <div class="node" style="left: 1480px; top: 290px;" data-id="distance-calc">
+                <div class="node-rect process">
+                    <span class="icon">📐</span>
+                    Distance<br>Calculations
+                </div>
+            </div>
+
+            <div class="node" style="left: 1480px; top: 400px;" data-id="spatial">
+                <div class="node-rect process">
+                    <span class="icon">🗺️</span>
+                    Spatial<br>Analysis
+                </div>
+            </div>
+
+            <div class="node" style="left: 1480px; top: 510px;" data-id="scoring">
+                <div class="node-rect process">
+                    <span class="icon">⚙️</span>
+                    Scoring<br>Engine
+                </div>
+            </div>
+
+            <!-- OUTPUT NODES -->
+            <div class="node" style="left: 1820px; top: 290px;" data-id="csv">
+                <div class="node-rect output">
+                    <span class="icon">📄</span>
+                    CSV<br>Export
+                </div>
+            </div>
+
+            <div class="node" style="left: 1820px; top: 400px;" data-id="pdf">
+                <div class="node-rect output">
+                    <span class="icon">📑</span>
+                    PDF<br>Report
+                </div>
+            </div>
+
+            <div class="node" style="left: 1820px; top: 510px;" data-id="notes">
+                <div class="node-rect output">
+                    <span class="icon">📝</span>
+                    Manual<br>Notes
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Detail Panel -->
+    <div class="detail-panel" id="detailPanel">
+        <div class="detail-header" id="detailHeader">
+            <h2 id="detailTitle">Node Title</h2>
+            <p id="detailSubtitle">Subtitle</p>
+            <button class="detail-close" onclick="closePanel()">✕</button>
+        </div>
+        <div class="detail-status" id="detailStatus">
+            <span>Status:</span>
+            <span class="detail-status-indicator" id="detailStatusBadge">Active</span>
+        </div>
+        <div class="detail-body" id="detailBody"></div>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend">
+        <div class="legend-title">Data Source Types</div>
+        <div class="legend-item"><div class="legend-color national"></div> National API</div>
+        <div class="legend-item"><div class="legend-color state"></div> State Level</div>
+        <div class="legend-item"><div class="legend-color local"></div> County/Local</div>
+        <div class="legend-item"><div class="legend-color manual"></div> Manual Research</div>
+        <div class="legend-item"><div class="legend-color process"></div> Processing</div>
+        <div class="legend-item"><div class="legend-color output"></div> Output</div>
+        <div class="legend-status">
+            <div class="legend-status-item"><div class="legend-status-dot active"></div> Method Defined</div>
+            <div class="legend-status-item"><div class="legend-status-dot inactive"></div> Needs Definition</div>
+        </div>
+    </div>
+
+    <script>
+/*
+================================================================================
+NODE DATA CONFIGURATION
+================================================================================
+Each node is defined below. To modify a node:
+1. Find it by its ID (e.g., 'esri', 'fema', 'county-gis')
+2. Edit the properties:
+   - title: Display name
+   - subtitle: Short description
+   - type: 'input', 'national', 'state', 'local', 'manual', 'process', 'output'
+   - active: true = method defined (green), false = needs work (red)
+   - sections: Array of content sections for the detail panel
+
+To add a new node:
+1. Add HTML element in the canvas with data-id="your-new-id"
+2. Add corresponding entry in nodeData below
+================================================================================
+*/
+
+const nodeData = {
+
+    // ========================
+    // INPUT NODES
+    // ========================
+    'parcel-input': {
+        title: 'Parcel Input',
+        subtitle: 'Starting point for workflow',
+        type: 'input',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Every assessment begins with a parcel identifier. This can be an address, APN (Assessor Parcel Number), or direct coordinates.' },
+            { heading: 'Accepted Inputs', list: ['Street address', 'Parcel ID / APN', 'Lat/Lon coordinates', 'Legal description'] },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'geocode': {
+        title: 'Geocode → Lat/Lon',
+        subtitle: 'Convert address to coordinates',
+        type: 'input',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Use geocoding service to convert street address to latitude/longitude for spatial queries.' },
+            { heading: 'Services', list: ['Google Geocoding API', 'Census Geocoder (free)', 'Mapbox', 'ESRI World Geocoder'] },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'boundary': {
+        title: 'Get Parcel Boundary',
+        subtitle: 'Retrieve polygon geometry',
+        type: 'input',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Retrieve the parcel boundary polygon from county GIS for spatial analysis.' },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    // ========================
+    // NATIONAL NODES
+    // ========================
+    'esri': {
+        title: 'ESRI/HIFLD',
+        subtitle: 'Power Infrastructure Data',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Query HIFLD (Homeland Infrastructure Foundation-Level Data) for transmission lines, substations, and gas pipelines.' },
+            { heading: 'Endpoint', content: 'https://services1.arcgis.com/Hp6G80Pky0om7QvQ/arcgis/rest/services', link: 'https://services1.arcgis.com' },
+            { heading: 'Data Retrieved', list: ['Transmission line distance & voltage', 'Substation location & capacity', 'Gas pipeline proximity'] },
+            { heading: 'Export Fields', content: 'transmission_dist_mi, substation_dist_mi, substation_voltage_kv, gas_pipeline_dist_mi' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'fema': {
+        title: 'FEMA NFHL',
+        subtitle: 'Flood Zone Data',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'National Flood Hazard Layer - flood zone designations and Special Flood Hazard Area status.' },
+            { heading: 'Endpoint', content: 'https://hazards.fema.gov/gis/nfhl/rest/services', link: 'https://hazards.fema.gov' },
+            { heading: 'Export Fields', content: 'flood_zone, sfha_flag' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'usfws': {
+        title: 'USFWS NWI',
+        subtitle: 'Wetlands & Habitat',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'National Wetlands Inventory and Critical Habitat designations for endangered species.' },
+            { heading: 'Endpoint', content: 'https://fwsprimary.wim.usgs.gov/wetlands/rest/services', link: 'https://fws.gov/wetlands' },
+            { heading: 'Export Fields', content: 'wetland_flag, wetland_type, critical_habitat_flag' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'epa': {
+        title: 'EPA Envirofacts',
+        subtitle: 'Contamination Sites',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Database of Superfund sites, brownfields, and RCRA facilities.' },
+            { heading: 'Endpoint', content: 'https://enviro.epa.gov/facts/', link: 'https://enviro.epa.gov' },
+            { heading: 'Export Fields', content: 'contamination_flag, epa_sites_count' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'nrel': {
+        title: 'NREL NSRDB',
+        subtitle: 'Solar Irradiance Data',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'National Solar Radiation Database - GHI and DNI values for solar viability.' },
+            { heading: 'Endpoint', content: 'https://developer.nrel.gov/api/solar/', link: 'https://developer.nrel.gov' },
+            { heading: 'Export Fields', content: 'ghi_annual, dni_annual' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'usgs': {
+        title: 'USGS 3DEP',
+        subtitle: 'Elevation & Slope',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Digital elevation models for slope and aspect analysis.' },
+            { heading: 'Endpoint', content: 'https://elevation.nationalmap.gov/arcgis/rest/services', link: 'https://usgs.gov/3dep' },
+            { heading: 'Export Fields', content: 'avg_slope_pct, dominant_aspect' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'bls': {
+        title: 'BLS/Census',
+        subtitle: 'Labor Market Data',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Employment data, workforce statistics, and demographics by county.' },
+            { heading: 'Endpoint', content: 'https://data.bls.gov', link: 'https://data.bls.gov' },
+            { heading: 'Export Fields', content: 'county_employment, construction_workers, unemployment_rate' },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    'iso': {
+        title: 'ISO/RTO',
+        subtitle: 'LMP Market Pricing',
+        type: 'national',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Locational Marginal Pricing data for BESS arbitrage revenue analysis.' },
+            { heading: 'Sources', list: ['CAISO', 'ERCOT', 'PJM', 'MISO', 'SPP', 'NYISO', 'ISO-NE'] },
+            { heading: 'Data Type', badges: ['national', 'auto'] }
+        ]
+    },
+
+    // ========================
+    // STATE NODES
+    // ========================
+    'water-board': {
+        title: 'State Water Board',
+        subtitle: 'Water Rights Database',
+        type: 'state',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'State water rights databases. Critical for Western states with prior appropriation doctrine.' },
+            { heading: 'Note', content: 'Varies significantly by state. Some have online databases, others require records requests.' },
+            { heading: 'Data Type', badges: ['state'] }
+        ]
+    },
+
+    'dot': {
+        title: 'State DOT',
+        subtitle: 'Road Conditions',
+        type: 'state',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Pavement condition indexes, load restrictions, and traffic counts.' },
+            { heading: 'Data Type', badges: ['state'] }
+        ]
+    },
+
+    'revenue': {
+        title: 'Revenue Department',
+        subtitle: 'Tax Exemptions',
+        type: 'state',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Sales tax exemptions for manufacturing equipment and materials.' },
+            { heading: 'Data Type', badges: ['state'] }
+        ]
+    },
+
+    'puc': {
+        title: 'PUC/Utility',
+        subtitle: 'Energy Rates',
+        type: 'state',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Industrial rate schedules, economic development rates, and interruptible service options.' },
+            { heading: 'Data Type', badges: ['state'] }
+        ]
+    },
+
+    // ========================
+    // LOCAL NODES
+    // ========================
+    'county-gis': {
+        title: 'County GIS',
+        subtitle: 'Zoning & Parcels',
+        type: 'local',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Parcel boundaries, zoning classifications, and land use codes from county GIS portals.' },
+            { heading: 'How to Find', content: 'Search: "[County Name] GIS" or "[County Name] parcel viewer"' },
+            { heading: 'Export Fields', content: 'zoning_code, land_use_code, acreage' },
+            { heading: 'Data Type', badges: ['local'] }
+        ]
+    },
+
+    'assessor': {
+        title: 'County Assessor',
+        subtitle: 'Values & Taxes',
+        type: 'local',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Assessed values, tax information, and ownership records.' },
+            { heading: 'Export Fields', content: 'assessed_value_usd, market_value_usd' },
+            { heading: 'Data Type', badges: ['local'] }
+        ]
+    },
+
+    'municipal': {
+        title: 'Municipal Utility',
+        subtitle: 'Water Service Area',
+        type: 'local',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Water utility service area boundary maps.' },
+            { heading: 'Data Type', badges: ['local'] }
+        ]
+    },
+
+    // ========================
+    // MANUAL NODES
+    // ========================
+    'econ-dev': {
+        title: 'Economic Development',
+        subtitle: 'Local Disposition',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Local government sentiment, recent project approvals, and expedited permitting options.' },
+            { heading: 'Key Questions', list: ['Recent similar project approvals?', 'Community sentiment?', 'Expedited permitting available?', 'Point of contact?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'utility-icr': {
+        title: 'Utility ICR Dept',
+        subtitle: 'Grid Capacity',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Contact utility interconnection department for available capacity and queue times.' },
+            { heading: 'Key Questions', list: ['Available MW at nearest substation?', 'Interconnection queue depth?', 'Estimated timeline?', 'Upgrade costs?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'planning': {
+        title: 'Planning Department',
+        subtitle: 'Overlay Districts',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Historic districts, airport overlay zones, watershed protection, design review requirements.' },
+            { heading: 'Key Questions', list: ['Any overlay districts?', 'Design review required?', 'Height restrictions?', 'Setback requirements?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'tax-abate': {
+        title: 'Tax Office',
+        subtitle: 'Property Tax Abatements',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Property tax incentive programs, enterprise zones, TIF districts.' },
+            { heading: 'Key Questions', list: ['Abatement programs available?', 'Application process?', 'Duration?', 'Clawback provisions?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'deq': {
+        title: 'State DEQ',
+        subtitle: 'Environmental Approvals',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Required environmental permits and approval timelines.' },
+            { heading: 'Key Questions', list: ['Permits required?', 'Timeline estimates?', 'Known issues in area?', 'Pre-application meeting?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'wastewater': {
+        title: 'Wastewater Utility',
+        subtitle: 'Reclaimed Water',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Purple pipe availability, expansion plans, and pricing.' },
+            { heading: 'Key Questions', list: ['Reclaimed water available?', 'Expansion plans?', 'Connection costs?', 'Pricing structure?'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    'contractors': {
+        title: 'Industry Associations',
+        subtitle: 'Contractor Base',
+        type: 'manual',
+        active: false,
+        sections: [
+            { heading: 'Description', content: 'Local contractor capacity, labor rates, qualified suppliers.' },
+            { heading: 'Sources', list: ['ABC (Associated Builders & Contractors)', 'AGC (Associated General Contractors)', 'State contractor licensing board'] },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    },
+
+    // ========================
+    // PROCESSING NODES
+    // ========================
+    'distance-calc': {
+        title: 'Distance Calculations',
+        subtitle: 'Haversine Formula',
+        type: 'process',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Calculate distances from parcel centroid to nearest infrastructure using Haversine formula.' },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'spatial': {
+        title: 'Spatial Analysis',
+        subtitle: 'Polygon Operations',
+        type: 'process',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Polygon intersections, overlay detection, and containment checks.' },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'scoring': {
+        title: 'Scoring Engine',
+        subtitle: 'Compatibility Scores',
+        type: 'process',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Calculate BESS compatibility, solar suitability, and overall site scores.' },
+            { heading: 'Outputs', list: ['bess_score (0-100)', 'solar_score (0-100)', 'site_score (0-100)'] },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    // ========================
+    // OUTPUT NODES
+    // ========================
+    'csv': {
+        title: 'CSV Export',
+        subtitle: 'Structured Data File',
+        type: 'output',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Export all automated data fields to structured CSV for integration.' },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'pdf': {
+        title: 'PDF Report',
+        subtitle: 'Stakeholder Document',
+        type: 'output',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Formatted PDF report for stakeholders, investors, or internal teams.' },
+            { heading: 'Data Type', badges: ['auto'] }
+        ]
+    },
+
+    'notes': {
+        title: 'Manual Notes',
+        subtitle: 'Qualitative Data',
+        type: 'output',
+        active: true,
+        sections: [
+            { heading: 'Description', content: 'Compiled qualitative information from manual research calls.' },
+            { heading: 'Data Type', badges: ['manual'] }
+        ]
+    }
+
+};
+
+// ================================================================================
+// END NODE DATA - Code below handles rendering and interactions
+// ================================================================================
+
+// Add status badges to nodes
+function addStatusBadges() {
+    document.querySelectorAll('.node').forEach(node => {
+        const id = node.dataset.id;
+        const data = nodeData[id];
+        if (data && node.querySelector('.node-rect')) {
+            const rect = node.querySelector('.node-rect');
+            const badge = document.createElement('div');
+            badge.className = `status-badge ${data.active ? 'active' : 'inactive'}`;
+            badge.textContent = data.active ? '✓' : '!';
+            rect.appendChild(badge);
+        }
+    });
+}
+
+// Draw connection lines
+function drawLines() {
+    const svg = document.getElementById('linesSvg');
+    const lines = [
+        { from: [150, 250], to: [150, 370], arrow: true },
+        { from: [150, 430], to: [150, 500], arrow: true },
+        { from: [150, 250], points: [[250, 250], [250, 100]], to: [340, 100], arrow: true },
+        { from: [250, 100], to: [500, 100], arrow: true },
+        { from: [250, 100], to: [660, 100], arrow: true },
+        { from: [250, 100], to: [820, 100], arrow: true },
+        { from: [250, 100], to: [980, 100], arrow: true },
+        { from: [250, 100], to: [1140, 100], arrow: true },
+        { from: [250, 190], to: [340, 190], arrow: true },
+        { from: [250, 190], to: [500, 190], arrow: true },
+        { from: [150, 430], points: [[250, 430], [250, 330]], to: [340, 330], arrow: true },
+        { from: [250, 330], to: [500, 330], arrow: true },
+        { from: [250, 330], to: [660, 330], arrow: true },
+        { from: [250, 330], to: [820, 330], arrow: true },
+        { from: [150, 550], points: [[250, 550], [250, 510]], to: [340, 510], arrow: true },
+        { from: [250, 510], to: [500, 510], arrow: true },
+        { from: [250, 510], to: [660, 510], arrow: true },
+        { from: [150, 550], points: [[200, 550], [200, 690]], to: [340, 690], arrow: true, dashed: true },
+        { from: [200, 690], to: [480, 690], arrow: true, dashed: true },
+        { from: [200, 690], to: [620, 690], arrow: true, dashed: true },
+        { from: [200, 690], to: [760, 690], arrow: true, dashed: true },
+        { from: [200, 800], to: [340, 800], arrow: true, dashed: true },
+        { from: [200, 800], to: [480, 800], arrow: true, dashed: true },
+        { from: [200, 800], to: [620, 800], arrow: true, dashed: true },
+        { from: [1260, 100], points: [[1350, 100], [1350, 330]], to: [1480, 330], arrow: true },
+        { from: [620, 190], points: [[1350, 190]], to: [1350, 330], arrow: false },
+        { from: [940, 330], points: [[1350, 330]], to: [1480, 330], arrow: false },
+        { from: [780, 510], points: [[1350, 510], [1350, 440]], to: [1480, 440], arrow: true },
+        { from: [1600, 330], points: [[1700, 330], [1700, 440]], to: [1600, 440], arrow: false },
+        { from: [1600, 440], points: [[1700, 440], [1700, 550]], to: [1600, 550], arrow: false },
+        { from: [1600, 550], points: [[1750, 550], [1750, 330]], to: [1820, 330], arrow: true },
+        { from: [1750, 440], to: [1820, 440], arrow: true },
+        { from: [880, 690], points: [[1750, 690], [1750, 550]], to: [1820, 550], arrow: true, dashed: true },
+        { from: [740, 800], points: [[1750, 800]], to: [1750, 690], arrow: false, dashed: true },
+        { from: [1940, 550], points: [[1980, 550], [1980, 440]], to: [1940, 440], arrow: true },
+        { from: [1940, 330], points: [[1980, 330], [1980, 440]], to: [1940, 440], arrow: false },
+    ];
+
+    let pathsHTML = '';
+    lines.forEach(line => {
+        let d = `M ${line.from[0]} ${line.from[1]}`;
+        if (line.points) line.points.forEach(p => d += ` L ${p[0]} ${p[1]}`);
+        d += ` L ${line.to[0]} ${line.to[1]}`;
+        const dashClass = line.dashed ? ' dashed' : '';
+        const marker = line.arrow ? (line.dashed ? 'url(#arrowhead-red)' : 'url(#arrowhead)') : '';
+        pathsHTML += `<path d="${d}" class="flow-line${dashClass}" ${marker ? `marker-end="${marker}"` : ''}/>`;
+    });
+    svg.innerHTML += pathsHTML;
+}
+
+// Open detail panel
+function openPanel(nodeId) {
+    const data = nodeData[nodeId];
+    if (!data) return;
+
+    document.getElementById('detailTitle').textContent = data.title;
+    document.getElementById('detailSubtitle').textContent = data.subtitle;
+    
+    const header = document.getElementById('detailHeader');
+    header.className = 'detail-header ' + data.type;
+
+    const statusBadge = document.getElementById('detailStatusBadge');
+    statusBadge.className = `detail-status-indicator ${data.active ? 'active' : 'inactive'}`;
+    statusBadge.textContent = data.active ? '✓ Method Defined' : '✗ Needs Definition';
+
+    let bodyHTML = '';
+    data.sections.forEach(section => {
+        bodyHTML += `<div class="detail-section"><h3>${section.heading}</h3>`;
+        if (section.content) bodyHTML += `<p>${section.content}</p>`;
+        if (section.link) bodyHTML += `<a href="${section.link}" target="_blank" class="detail-link">→ ${section.link}</a>`;
+        if (section.list) {
+            bodyHTML += '<ul>';
+            section.list.forEach(item => bodyHTML += `<li>${item}</li>`);
+            bodyHTML += '</ul>';
+        }
+        if (section.badges) {
+            bodyHTML += '<div>';
+            const labels = { 'national': 'National API', 'state': 'State Level', 'local': 'Local/County', 'manual': 'Manual Research', 'auto': 'Automated' };
+            section.badges.forEach(b => bodyHTML += `<span class="detail-badge badge-${b}">${labels[b]}</span>`);
+            bodyHTML += '</div>';
+        }
+        bodyHTML += '</div>';
+    });
+
+    document.getElementById('detailBody').innerHTML = bodyHTML;
+    document.getElementById('detailPanel').classList.add('open');
+}
+
+function closePanel() {
+    document.getElementById('detailPanel').classList.remove('open');
+}
+
+// Node click handlers
+document.querySelectorAll('.node').forEach(node => {
+    node.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPanel(node.dataset.id);
+    });
+});
+
+// Pan and zoom
+let currentZoom = 1;
+let panX = 0;
+let panY = 0;
+let isPanning = false;
+let startX, startY;
+
+const container = document.getElementById('canvasContainer');
+const canvas = document.getElementById('canvas');
+
+function updateTransform() {
+    canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${currentZoom})`;
+}
+
+function zoomIn() {
+    currentZoom = Math.min(currentZoom + 0.1, 2);
+    updateTransform();
+}
+
+function zoomOut() {
+    currentZoom = Math.max(currentZoom - 0.1, 0.4);
+    updateTransform();
+}
+
+function resetView() {
+    currentZoom = 1;
+    panX = 0;
+    panY = 0;
+    updateTransform();
+}
+
+// Mouse drag to pan
+container.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.node')) return;
+    isPanning = true;
+    startX = e.clientX - panX;
+    startY = e.clientY - panY;
+    container.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', (e) => {
+    if (!isPanning) return;
+    panX = e.clientX - startX;
+    panY = e.clientY - startY;
+    updateTransform();
+});
+
+window.addEventListener('mouseup', () => {
+    isPanning = false;
+    container.style.cursor = 'grab';
+});
+
+// Mouse wheel zoom
+container.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -0.1 : 0.1;
+    currentZoom = Math.max(0.4, Math.min(2, currentZoom + delta));
+    updateTransform();
+});
+
+// Close panel on escape or clicking outside
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closePanel();
+});
+
+container.addEventListener('click', (e) => {
+    if (!e.target.closest('.node') && !e.target.closest('.detail-panel')) {
+        closePanel();
+    }
+});
+
+// Initialize
+addStatusBadges();
+drawLines();
+    </script>
+</body>
+</html>
